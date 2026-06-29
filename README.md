@@ -239,3 +239,4 @@ The cron trigger (`0 * * * *`) activates automatically after deploy. No addition
 - **No build step**: The frontend uses CDN-loaded React 18 + Babel standalone + Tailwind CDN. The `public/` directory is served directly by Workers static assets.
 - **Word count**: The 270–360 range is enforced by prompt instructions + `max_tokens: 2048`. The prompt asks for 600–800 but Groq's free-tier models typically land in this range. Adjust `max_tokens` in `generate.ts:tryProviders` to tune.
 - **Provider model list** is in `src/generate.ts:tryProviders` — easy to add/remove fallback models.
+# Faux-Street
