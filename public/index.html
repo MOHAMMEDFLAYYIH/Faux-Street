@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faux Street</title>
+  <meta name="description" content="The news, but funnier — satirical coverage of global events, politics, business, and technology." />
+  <link rel="canonical" href="https://recon.news" />
+
+  <!-- Google Fonts: Playfair Display for headlines, Inter for ticker/meta -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Playfair Display', 'Georgia', 'Times New Roman', 'serif'],
+            sans: ['Inter', 'Helvetica Neue', 'Arial', 'sans-serif'],
+            body: ['Georgia', 'Times New Roman', 'serif'],
+          },
+          colors: {
+            navy: '#0f2a44',
+            navy2: '#1a4a7a',
+            navy3: '#2161a3',
+            burgundy: '#7a1a1a',
+            slate: '#333333',
+            gray2: '#f4f5f6',
+            gray3: '#e0e0e0',
+            gray4: '#666666',
+            green2: '#00873c',
+            red2: '#cc0000',
+          },
+          maxWidth: {
+            'content': '1200px',
+          },
+        }
+      }
+    }
+  </script>
+
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="bg-white text-[#111] antialiased">
+
+  <div id="root"></div>
+
+  <!-- Footer (server-rendered fallback) -->
+  <footer id="footer-root" class="hidden"></footer>
+
+  <!-- React + Babel CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback, createElement: h, Fragment } = React;
+
+    // ─── Constants ───
+    const API = '';
+    const CATEGORIES = [
+      { id: 'world', label: 'World' },
+      { id: 'politics', label: 'Politics' },
+      { id: 'business', label: 'Business' },
+      { id: 'tech', label: 'Tech' },
+      { id: 'science', label: 'Science' },
+      { id: 'health', label: 'Health' },
+      { id: 'entertainment', label: 'Entertainment' },
+      { id: 'sports', label: 'Sports' },
+    ];
+
+    const CATEGORY_COLORS = {
+      world: ['#0f2a44', '#1a4a7a', '#2a6ac0'],
+      politics: ['#5c1a0a', '#8b2a0a', '#c04020'],
+      business: ['#0a3d2a', '#1a5c3a', '#2a7a4a'],
+      tech: ['#1a1a4a', '#2a2a7a', '#4040a0'],
+      science: ['#2a1a4a', '#4a2a7a', '#6a40c0'],
+      health: ['#4a1a2a', '#7a2a4a', '#a04060'],
+      entertainment: ['#4a3a1a', '#7a5a2a', '#a07a40'],
+      sports: ['#1a3a4a', '#2a5a7a', '#407aa0'],
+    };
+
+    // ─── Utilities ───
+    function timeAgo(dateStr) {
+      const diff = Date.now() - new Date(dateStr).getTime();
+      const mins = Math.floor(diff / 60000);
+      if (mins < 60) return mins + 'm ago';
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return hours + 'h ago';
+      return Math.floor(hours / 24) + 'd ago';
+    }
+
+    function hashNum(id, min, max) {
+      let h = 0;
+      for (let i = 0; i < id.length; i++) {
+        h = ((h << 5) - h) + id.charCodeAt(i);
+        h = h & h;
+      }
+      return min + (Math.abs(h) % (max - min + 1));
+    }
+
+    function genGradient(id, cat) {
+      const pal = CATEGORY_COLORS[cat] || ['#0f2a44', '#1a4a7a', '#2a6ac0'];
+      const angle = hashNum(id, 0, 360);
+      const c1 = pal[hashNum(id, 0, pal.length - 1)];
+      const c2 = pal[hashNum(id, 0, pal.length - 1)];
+      const c3 = pal[hashNum(id, 0, pal.length - 1)];
+      return `linear-gradient(${angle}deg, ${c1}, ${c2}, ${c3})`;
+    }
+
+    function genPattern(id, cat) {
+      const pal = CATEGORY_COLORS[cat] || ['#0f2a44', '#1a4a7a', '#2a6ac0'];
+      const c1 = pal[0];
+      const dots = [];
+      const count = hashNum(id, 3, 8);
+      for (let i = 0; i < count; i++) {
+        const x = hashNum(id + i * 3, 5, 95);
+        const y = hashNum(id + i * 7, 5, 95);
+        const r = hashNum(id + i * 11, 10, 40);
+        const alpha = (hashNum(id + i * 13, 2, 6) / 10).toFixed(1);
+        dots.push(`radial-gradient(circle at ${x}% ${y}%, rgba(255,255,255,${alpha}) 0%, transparent ${r}px)`);
+      }
+      return dots.join(', ');
+    }
+
+    function articleImageStyle(article) {
+      if (article.imageBase64) return { backgroundImage: `url(data:image/jpeg;base64,${article.imageBase64})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+      const g = genGradient(article.id, article.category || 'world');
+      const p = genPattern(article.id, article.category || 'world');
+      return { background: `${g}, ${p}` };
+    }
+
+    // ─── API ───
+    async function fetchArticles(page = 1) {
+      const res = await fetch(`${API}/api/articles?page=${page}`);
+      const data = await res.json();
+      if (!data.success) throw new Error('Failed to load');
+      return data;
+    }
+
+    async function fetchArticle(id) {
+      const res = await fetch(`${API}/api/articles/${id}`);
+      const data = await res.json();
+      if (!data.success) throw new Error('Not found');
+      return data.article;
+    }
+
+    async function fetchCategory(cat, page = 1) {
+      const res = await fetch(`${API}/api/category/${cat}?page=${page}`);
+      const data = await res.json();
+      if (!data.success) throw new Error('Failed');
+      return data;
+    }
+
+    async function fetchMarkets() {
+      try {
+        const res = await fetch(`${API}/api/markets`);
+        const data = await res.json();
+        return data.success ? data.markets : [];
+      } catch { return []; }
+    }
+
+    async function fetchSearch(q) {
+      const res = await fetch(`${API}/api/search?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      return data.success ? data.articles : [];
+    }
+
+    // ══════════════════════════════════════════════
+    //  COMPONENTS
+    // ══════════════════════════════════════════════
+
+    // ─── Toast ───
+    function Toast({ message, type, onClose }) {
+      useEffect(() => { const t = setTimeout(onClose, 3000); return () => clearTimeout(t); }, []);
+      const bg = type === 'error' ? 'bg-red-800' : 'bg-navy';
+      return h('div', {
+        className: `fixed bottom-6 left-1/2 -translate-x-1/2 ${bg} text-white px-5 py-2 text-xs font-sans font-medium z-50 shadow-lg animate-toast-in`,
+        onClick: onClose,
+      }, message);
+    }
+
+    // ─── Market Ticker ───
+    function MarketTicker({ markets }) {
+      const trackRef = useRef(null);
+      const wrapRef = useRef(null);
+      const posRef = useRef(0);
+      const pausedRef = useRef(false);
+      const animRef = useRef(null);
+
+      useEffect(() => {
+        const track = trackRef.current;
+        const wrap = wrapRef.current;
+        if (!track || markets.length === 0) return;
+
+        const step = () => {
+          if (!pausedRef.current) {
+            const maxScroll = track.scrollWidth / 2;
+            posRef.current += 0.5;
+            if (posRef.current >= maxScroll) posRef.current = 0;
+            track.scrollLeft = posRef.current;
+          }
+          animRef.current = requestAnimationFrame(step);
+        };
+        animRef.current = requestAnimationFrame(step);
+
+        wrap.onmouseenter = () => { pausedRef.current = true; };
+        wrap.onmouseleave = () => { pausedRef.current = false; };
+
+        return () => { if (animRef.current) cancelAnimationFrame(animRef.current); };
+      }, [markets]);
+
+      const manualScroll = (dir) => {
+        const track = trackRef.current;
+        if (!track) return;
+        pausedRef.current = true;
+        const amount = 300;
+        const target = dir === 'left'
+          ? Math.max(0, track.scrollLeft - amount)
+          : Math.min(track.scrollWidth, track.scrollLeft + amount);
+        track.scrollTo({ left: target, behavior: 'smooth' });
+        setTimeout(() => { pausedRef.current = false; }, 800);
+      };
+
+      if (markets.length === 0) return null;
+
+      const items = (dup) => markets.map((m, i) => {
+        const isUp = m.direction === 'up';
+        const isDown = m.direction === 'down';
+        const dirClass = isUp ? 'text-green2' : isDown ? 'text-red2' : 'text-gray4';
+        const arrow = isUp ? '\u2191' : isDown ? '\u2193' : '\u2014';
+        const sep = i < markets.length - 1 ? h('div', { key: `sep-${dup}-${i}`, className: 'w-px h-3.5 bg-gray3 shrink-0' }) : null;
+        return h(Fragment, { key: `${dup}-${m.name}` },
+          h('div', { className: 'ticker-item' },
+            h('span', { className: 't-name' }, m.name),
+            h('span', { className: 't-val' }, m.value),
+            h('span', { className: `t-chg ${dirClass}` }, `${arrow} ${m.pctChange}`)
+          ),
+          sep
+        );
+      });
+
+      return h('div', { className: 'market-ticker' },
+        h('div', { className: 'ticker-inner' },
+          h('button', {
+            className: 'ticker-settings',
+            title: 'Markets',
+            onClick: () => {},
+          }, '\u22C1'),
+          h('div', { ref: wrapRef, className: 'ticker-scroll-wrap' },
+            h('div', { ref: trackRef, className: 'ticker-track' },
+              items(false),
+              items(true)
+            )
+          ),
+          h('div', { className: 'ticker-nav' },
+            h('button', {
+              className: 'ticker-nav-btn',
+              onClick: () => manualScroll('left'),
+              'aria-label': 'Scroll left',
+            }, '\u2039'),
+            h('button', {
+              className: 'ticker-nav-btn ticker-nav-active',
+              onClick: () => manualScroll('right'),
+              'aria-label': 'Scroll right',
+            }, '\u203A')
+          )
+        )
+      );
+    }
+
+    // ─── Search ───
+    function SearchBox({ onNavigate }) {
+      const [open, setOpen] = useState(false);
+      const [query, setQuery] = useState('');
+      const [results, setResults] = useState([]);
+      const [showResults, setShowResults] = useState(false);
+      const ref = useRef(null);
+      const timeoutRef = useRef(null);
+
+      useEffect(() => {
+        const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) { setOpen(false); setShowResults(false); setQuery(''); } };
+        document.addEventListener('click', handler);
+        return () => document.removeEventListener('click', handler);
+      }, []);
+
+      const onChange = (val) => {
+        setQuery(val);
+        clearTimeout(timeoutRef.current);
+        if (!val.trim()) { setResults([]); setShowResults(false); return; }
+        timeoutRef.current = setTimeout(async () => {
+          try {
+            const r = await fetchSearch(val.trim());
+            setResults(r.slice(0, 8));
+            setShowResults(true);
+          } catch { setShowResults(false); }
+        }, 300);
+      };
+
+      const selectArticle = (id) => {
+        setOpen(false);
+        setShowResults(false);
+        setQuery('');
+        onNavigate(`/article/${id}`);
+      };
+
+      return h('div', { ref, className: 'relative flex items-center' },
+        h('input', {
+          type: 'text',
+          placeholder: 'Search...',
+          value: query,
+          onChange: (e) => onChange(e.target.value),
+          onFocus: () => { if (query.trim()) setShowResults(true); },
+          onKeyDown: (e) => { if (e.key === 'Escape') { setOpen(false); setShowResults(false); setQuery(''); } },
+          className: `transition-all duration-200 outline-none text-xs font-sans bg-transparent border-none ${open ? 'w-36 px-2 py-1 bg-gray2 border border-gray3 rounded' : 'w-0 p-0 cursor-pointer'}`
+        }),
+        h('button', {
+          onClick: () => { setOpen(!open); if (!open) setTimeout(() => { const inp = ref.current?.querySelector('input'); inp?.focus(); }, 50); },
+          className: 'w-7 h-7 flex items-center justify-center text-gray4 hover:text-navy text-xs',
+          dangerouslySetInnerHTML: { __html: '&#x1F50D;' }
+        }),
+        showResults && results.length > 0 && h('div', { className: 'absolute top-full right-0 w-80 max-h-96 overflow-y-auto bg-white border border-gray3 shadow-lg z-50' },
+          results.map(a =>
+            h('div', {
+              key: a.id,
+              className: 'px-3.5 py-2.5 border-b border-gray3 last:border-b-0 cursor-pointer hover:bg-gray2',
+              onClick: () => selectArticle(a.id),
+            },
+              h('div', { className: 'text-sm font-serif font-semibold leading-tight mb-0.5' }, a.reconTitle),
+              h('div', { className: 'text-[10.5px] text-gray4 font-sans' }, `${a.category} \u00B7 ${timeAgo(a.published)}`)
+            )
+          )
+        ),
+        showResults && query.trim() && results.length === 0 && h('div', { className: 'absolute top-full right-0 w-80 bg-white border border-gray3 shadow-lg z-50 p-5 text-center text-xs text-gray4 font-sans' }, 'No results found')
+      );
+    }
+
+    // ─── Header (WSJ-style) ───
+    function Header({ onNavigate }) {
+      const currentPath = window.location.pathname;
+      const isActive = (path) => {
+        if (path === '/') return currentPath === '/' || currentPath === '';
+        if (path.startsWith('/category/')) return currentPath === path;
+        return false;
+      };
+
+      return h('header', { className: 'bg-white border-b border-gray3 sticky top-0 z-40' },
+        // Utility row
+        h('div', { className: 'max-w-content mx-auto flex items-center justify-between px-6 h-7 border-b border-gray3' },
+          h('div', { className: 'flex gap-4 text-[10px] text-gray4 font-sans' },
+            h('span', null, 'English Edition'),
+            h('span', null, 'Print Edition')
+          ),
+          h('div', { className: 'flex items-center gap-3' },
+            h('button', {
+              onClick: () => { if (window.confirm) fetch(`${API}/api/refresh`, { method: 'POST' }).then(() => location.reload()); },
+              className: 'text-[9px] tracking-wider font-sans text-gray4 hover:text-navy uppercase',
+            }, 'Refresh'),
+            h(SearchBox, { onNavigate })
+          )
+        ),
+        // Logo
+        h('div', { className: 'max-w-content mx-auto px-6 py-3 text-center' },
+          h('a', {
+            href: '/',
+            onClick: (e) => { e.preventDefault(); onNavigate('/'); },
+            className: 'inline-block'
+          },
+            h('div', { className: 'font-serif text-2xl font-bold tracking-tight text-navy select-none' }, 'Faux Street')
+          )
+        ),
+        // Nav
+        h('nav', { className: 'max-w-content mx-auto px-6 border-t border-gray3' },
+          h('div', { className: 'flex justify-center gap-8 h-10' },
+            CATEGORIES.map(cat =>
+              h('a', {
+                key: cat.id,
+                href: `/category/${cat.id}`,
+                onClick: (e) => { e.preventDefault(); onNavigate(`/category/${cat.id}`); },
+                className: `flex items-center text-xs font-sans tracking-wider uppercase border-b-2 transition-colors duration-150 ${isActive(`/category/${cat.id}`) ? 'border-navy text-navy font-semibold' : 'border-transparent text-gray4 hover:text-navy hover:border-gray3'}`,
+              }, cat.label)
+            )
+          )
+        )
+      );
+    }
+
+    // ─── Article Image ───
+    function ArticleImage({ article, className, imgClassName, showCaption }) {
+      const style = articleImageStyle(article);
+      const hasImage = !!article.imageBase64;
+
+      return h('div', { className: `relative overflow-hidden ${className || ''}` },
+        h('div', {
+          className: `w-full h-full ${hasImage ? '' : 'flex items-center justify-center'} ${imgClassName || ''}`,
+          style: hasImage ? {} : { background: style.background },
+        },
+          hasImage ? h('img', { src: `data:image/jpeg;base64,${article.imageBase64}`, alt: '', className: 'w-full h-full object-cover', loading: 'lazy' }) : null,
+          !hasImage && h('div', {
+            className: 'w-full h-full',
+            style: { background: genPattern(article.id, article.category || 'world'), opacity: 0.5 },
+          })
+        ),
+        showCaption && article.imagePrompt && h('div', { className: 'absolute bottom-0 left-0 right-0 bg-black/30 px-2 py-1' },
+          h('span', { className: 'text-[8px] text-white/50 font-sans uppercase tracking-wide' }, article.imagePrompt.slice(0, 60))
+        )
+      );
+    }
+
+    // ─── Home Page (3-Column WSJ Layout) ───
+    function HomePage({ articles, onNavigate }) {
+      if (articles.length === 0) {
+        return h('div', { className: 'text-center py-20' },
+          h('h2', { className: 'font-serif text-lg mb-2' }, 'No stories yet'),
+          h('p', { className: 'text-xs text-gray4 font-sans mb-4' }, 'Click Refresh to load the latest news.'),
+          h('button', {
+            onClick: () => fetch(`${API}/api/refresh`, { method: 'POST' }).then(() => location.reload()),
+            className: 'px-4 py-2 bg-navy text-white text-xs font-sans font-semibold uppercase tracking-wider hover:bg-navy2',
+          }, '\u21BB Refresh')
+        );
+      }
+
+      const featured = articles[0];
+      const leftItems = articles.slice(1, 5);
+      const rightItems = articles.slice(5, 9);
+
+      // ─── Left Column: What's News ───
+      const leftCol = h('div', { className: 'pr-5 md:border-r border-gray3 pb-4 md:pb-0' },
+        h('h2', { className: 'font-sans text-[10px] font-semibold uppercase tracking-[1.5px] text-gray4 mb-4 pb-2 border-b border-gray3' }, 'What\u2019s News'),
+        leftItems.map(a =>
+          h('div', {
+            key: a.id,
+            className: 'group cursor-pointer pb-3 mb-3 border-b border-gray3 last:border-b-0 last:pb-0 last:mb-0',
+            onClick: () => onNavigate(`/article/${a.id}`),
+          },
+            h('span', { className: 'block text-[10px] font-sans font-semibold uppercase tracking-[1px] text-[#7a1a1a] mb-1 group-hover:opacity-70' }, a.category),
+            h('h3', { className: 'font-serif text-sm font-medium leading-snug text-slate group-hover:underline decoration-1 underline-offset-2' }, a.reconTitle),
+            h('span', { className: 'block text-[10.5px] text-gray4 font-sans mt-1' }, timeAgo(a.published))
+          )
+        )
+      );
+
+      // ─── Center Column: Main Article ───
+      const centerCol = h('div', { className: 'px-0 md:px-5 md:border-r border-gray3 py-4 md:py-0 border-y md:border-y-0' },
+        h('div', {
+          className: 'group cursor-pointer',
+          onClick: () => onNavigate(`/article/${featured.id}`),
+        },
+          h('div', { className: 'aspect-[4/3] mb-4 overflow-hidden' },
+            h(ArticleImage, { article: featured, className: 'w-full h-full', showCaption: true })
+          ),
+          h('span', { className: 'block text-[10px] font-sans font-semibold uppercase tracking-[1px] text-[#7a1a1a] mb-1.5 group-hover:opacity-70' }, featured.category),
+          h('h1', { className: 'font-serif text-[22px] font-medium leading-tight tracking-tight mb-2 group-hover:underline decoration-1 underline-offset-2' }, featured.reconTitle),
+          h('p', { className: 'text-xs leading-relaxed text-slate font-body mb-2 line-clamp-2' }, featured.reconSummary),
+          h('div', { className: 'flex gap-3 text-[10.5px] text-gray4 font-sans' },
+            h('span', null, timeAgo(featured.published)),
+            featured.readingTime && h('span', null, `${featured.readingTime} min read`)
+          )
+        )
+      );
+
+      // ─── Right Column: Opinion ───
+      const rightCol = h('div', { className: 'pl-0 md:pl-5 pt-4 md:pt-0' },
+        h('h2', { className: 'font-sans text-[10px] font-semibold uppercase tracking-[1.5px] text-gray4 mb-4 pb-2 border-b border-gray3' }, 'Opinion'),
+        rightItems.map(a =>
+          h('div', {
+            key: a.id,
+            className: 'group cursor-pointer flex gap-3 pb-3 mb-3 border-b border-gray3 last:border-b-0 last:pb-0 last:mb-0',
+            onClick: () => onNavigate(`/article/${a.id}`),
+          },
+            h('div', { className: 'w-14 h-14 shrink-0 overflow-hidden' },
+              h(ArticleImage, { article: a, className: 'w-full h-full' })
+            ),
+            h('div', null,
+              h('h3', { className: 'font-serif text-xs font-semibold leading-snug group-hover:underline decoration-1 underline-offset-2' }, a.reconTitle),
+              h('span', { className: 'block text-[10px] text-gray4 font-sans mt-1' }, timeAgo(a.published))
+            )
+          )
+        )
+      );
+
+      // ─── Full 3-Column Grid ───
+      return h('div', null,
+        // Section label bar
+        h('div', { className: 'flex items-baseline gap-3 py-4 border-b border-gray3 mb-5' },
+          h('h2', { className: 'font-serif text-base font-bold text-navy tracking-tight' }, 'Top Stories'),
+          h('span', { className: 'text-[10px] text-gray4 font-sans' }, 'From around the world')
+        ),
+        // 3-Column Grid
+        h('div', { className: 'grid grid-cols-1 md:grid-cols-[1fr_2fr_1fr] gap-0' },
+          leftCol,
+          centerCol,
+          rightCol
+        )
+      );
+    }
+
+    // ─── Article Page ───
+    function ArticlePage({ id, allArticles, onNavigate }) {
+      const [article, setArticle] = useState(null);
+      const [loading, setLoading] = useState(true);
+
+      useEffect(() => {
+        const found = allArticles.find(a => a.id === id);
+        if (found) { setArticle(found); setLoading(false); return; }
+        fetchArticle(id).then(a => { setArticle(a); setLoading(false); }).catch(() => setLoading(false));
+      }, [id]);
+
+      if (loading) {
+        return h('div', { className: 'max-w-[660px] mx-auto pt-6 pb-16' },
+          h('div', { className: 'skel skel-badge mb-3' }),
+          h('div', { className: 'skel skel-title mb-3' }),
+          h('div', { className: 'skel skel-text mb-2' }),
+          h('div', { className: 'skel skel-text mb-2' }),
+          h('div', { className: 'skel skel-text-short mb-6' })
+        );
+      }
+
+      if (!article) {
+        return h('div', { className: 'text-center py-20' },
+          h('h2', { className: 'font-serif text-lg mb-2' }, 'Article vanished'),
+          h('p', { className: 'text-xs text-gray4 font-sans' }, 'Probably for the best.')
+        );
+      }
+
+      const rt = article.readingTime || Math.max(1, Math.ceil((article.reconText || '').split(/\s+/).length / 200));
+      const pubDate = new Date(article.published).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+      const related = allArticles.filter(a => a.category === article.category && a.id !== article.id).slice(0, 4);
+      const bodyHtml = (article.reconText || '').split(/\n+/).filter(p => p.trim()).map(p => `<p>${escHtml(p.trim())}</p>`).join('');
+
+      return h('div', { className: 'max-w-[660px] mx-auto pt-5 pb-16' },
+        // Breadcrumb
+        h('div', { className: 'flex items-center gap-1.5 text-[10.5px] text-gray4 font-sans mb-4' },
+          h('a', { href: '/', onClick: (e) => { e.preventDefault(); onNavigate('/'); }, className: 'text-gray4 hover:text-navy3' }, 'Home'),
+          h('span', { className: 'text-gray3' }, '\u203A'),
+          h('a', {
+            href: `/category/${article.category}`,
+            onClick: (e) => { e.preventDefault(); onNavigate(`/category/${article.category}`); },
+            className: 'text-gray4 hover:text-navy3'
+          }, article.category.charAt(0).toUpperCase() + article.category.slice(1)),
+          h('span', { className: 'text-gray3' }, '\u203A'),
+          h('span', null, article.reconTitle)
+        ),
+        // Category label (text only, no background)
+        h('span', { className: 'block text-[10px] font-sans font-semibold uppercase tracking-[1px] text-[#7a1a1a] mb-3' }, article.category),
+        // Title
+        h('h1', { className: 'font-serif text-[28px] font-medium leading-tight tracking-tight mb-3' }, article.reconTitle),
+        // Meta bar
+        h('div', { className: 'flex flex-wrap items-center gap-2 pb-3 mb-5 border-b border-gray3 text-[11px] text-slate font-sans' },
+          h('span', { className: 'font-semibold text-navy' }, 'Faux Street'),
+          h('span', { className: 'text-gray3' }, '\u00B7'),
+          h('span', null, pubDate),
+          h('span', { className: 'text-gray3' }, '\u00B7'),
+          h('span', { className: 'text-gray4' }, `${rt} min read`)
+        ),
+        // Hero image
+        h('div', { className: 'aspect-[16/9] mb-5 overflow-hidden' },
+          h(ArticleImage, { article, className: 'w-full h-full', showCaption: true })
+        ),
+        // Body
+        h('div', {
+          className: 'font-body text-base leading-relaxed text-[#222]',
+          dangerouslySetInnerHTML: { __html: bodyHtml || '<p>Article content unavailable.</p>' }
+        }),
+        // Share
+        h('div', { className: 'flex items-center gap-2 py-3 my-3 border-y border-gray3' },
+          h('span', { className: 'text-[10px] font-semibold uppercase tracking-wider text-gray4 font-sans' }, 'Share'),
+          h('button', {
+            onClick: () => { if (navigator.clipboard) navigator.clipboard.writeText(window.location.href).then(() => {}); },
+            className: 'px-2.5 py-1 bg-gray2 border border-gray3 text-xs font-sans hover:border-navy3 hover:text-navy3'
+          }, '\uD83D\uDCCB Copy Link'),
+          h('button', {
+            onClick: () => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(article.reconTitle)}&url=${encodeURIComponent(window.location.href)}`, '_blank'),
+            className: 'px-2.5 py-1 bg-gray2 border border-gray3 text-xs font-sans hover:border-navy3 hover:text-navy3'
+          }, '\u{1D54F} Twitter')
+        ),
+        // Related
+        related.length > 0 && h('div', { className: 'mt-8 pt-5 border-t-2 border-navy' },
+          h('h2', { className: 'font-serif text-sm font-bold text-navy mb-3' }, `More in ${article.category.charAt(0).toUpperCase() + article.category.slice(1)}`),
+          h('div', { className: 'grid grid-cols-2 gap-4' },
+            related.map(a =>
+              h('div', {
+                key: a.id,
+                className: 'group cursor-pointer py-3 border-b border-gray3 last:border-b-0',
+                onClick: () => onNavigate(`/article/${a.id}`),
+              },
+                h('h3', { className: 'font-serif text-sm font-semibold leading-snug group-hover:underline decoration-1 underline-offset-2' }, a.reconTitle),
+                h('span', { className: 'block text-[10.5px] text-gray4 font-sans mt-1' }, timeAgo(a.published))
+              )
+            )
+          )
+        )
+      );
+    }
+
+    // ─── Category Page ───
+    function CategoryPage({ cat, onNavigate }) {
+      const [data, setData] = useState(null);
+      const [page, setPage] = useState(1);
+      const [articles, setArticles] = useState([]);
+      const [totalPages, setTotalPages] = useState(1);
+      const [loading, setLoading] = useState(true);
+
+      useEffect(() => {
+        setLoading(true);
+        fetchCategory(cat, 1).then(d => {
+          setData(d);
+          setArticles(d.articles);
+          setTotalPages(d.totalPages || 1);
+          setLoading(false);
+        }).catch(() => setLoading(false));
+      }, [cat]);
+
+      const loadMore = async () => {
+        const nextPage = page + 1;
+        const d = await fetchCategory(cat, nextPage);
+        if (d.success && d.articles.length > 0) {
+          setArticles(prev => [...prev, ...d.articles]);
+          setPage(nextPage);
+        }
+      };
+
+      const label = cat.charAt(0).toUpperCase() + cat.slice(1);
+
+      if (loading) {
+        return h('div', { className: 'pt-5' },
+          h('div', { className: 'skel skel-title mb-3' }),
+          h('div', { className: 'skel skel-text mb-2' }),
+          h('div', { className: 'skel skel-text mb-2' })
+        );
+      }
+
+      if (articles.length === 0) {
+        return h('div', { className: 'text-center py-16' },
+          h('h2', { className: 'font-serif text-lg mb-2' }, 'No stories in ', label),
+          h('button', {
+            onClick: () => fetch(`${API}/api/refresh`, { method: 'POST' }).then(() => location.reload()),
+            className: 'px-4 py-2 bg-navy text-white text-xs font-sans font-semibold uppercase tracking-wider'
+          }, '\u21BB Refresh')
+        );
+      }
+
+      return h('div', { className: 'pt-5 pb-12' },
+        // Breadcrumb
+        h('div', { className: 'flex items-center gap-1.5 text-[10.5px] text-gray4 font-sans mb-4' },
+          h('a', { href: '/', onClick: (e) => { e.preventDefault(); onNavigate('/'); }, className: 'text-gray4 hover:text-navy3' }, 'Home'),
+          h('span', { className: 'text-gray3' }, '\u203A'),
+          h('span', null, label)
+        ),
+        h('h1', { className: 'font-serif text-xl font-bold text-navy mb-1 tracking-tight' }, label),
+        h('p', { className: 'text-[11px] text-gray4 font-sans mb-5 pb-4 border-b border-gray3' }, `${data?.count || articles.length} stories`),
+        h('div', { className: 'space-y-0' },
+          articles.map(a =>
+            h('div', {
+              key: a.id,
+              className: 'group cursor-pointer py-3.5 border-b border-gray3 last:border-b-0 flex gap-4 items-start',
+              onClick: () => onNavigate(`/article/${a.id}`),
+            },
+              h('div', { className: 'w-[100px] h-[68px] shrink-0 overflow-hidden' },
+                h(ArticleImage, { article: a, className: 'w-full h-full' })
+              ),
+              h('div', { className: 'min-w-0' },
+                h('span', { className: 'block text-[9px] font-sans font-semibold uppercase tracking-[1px] text-[#7a1a1a] mb-1' }, a.category),
+                h('h3', { className: 'font-serif text-sm font-semibold leading-snug group-hover:underline decoration-1 underline-offset-2' }, a.reconTitle),
+                h('p', { className: 'text-xs text-slate font-body mt-1 line-clamp-2' }, a.reconSummary),
+                h('div', { className: 'flex gap-3 text-[10.5px] text-gray4 font-sans mt-1' },
+                  h('span', null, timeAgo(a.published)),
+                  h('span', null, `${a.readingTime || Math.max(1, Math.ceil((a.reconText || '').split(/\s+/).length / 200))} min read`)
+                )
+              )
+            )
+          )
+        ),
+        page < totalPages && h('div', { className: 'text-center pt-4 pb-8' },
+          h('button', {
+            onClick: loadMore,
+            className: 'px-5 py-2 bg-navy text-white text-xs font-sans font-semibold uppercase tracking-wider hover:bg-navy2'
+          }, 'Load More Stories')
+        )
+      );
+    }
+
+    // ─── Static Pages ───
+    function StaticPage({ page }) {
+      const content = {
+        about: {
+          title: 'About Faux Street',
+          subtitle: 'The news, but funnier.',
+          body: '<p>Faux Street is a satirical news outlet specializing in original comedic coverage of global events. We take the biggest stories of the day and find the absurd, ridiculous, and hilarious angles that traditional media is too serious to touch.</p><p>Our team of comedy writers scans hundreds of news sources daily \u2014 from Google News to major networks \u2014 and crafts entirely original satirical articles that skewer politics, business, technology, and world affairs with sharp wit and deadpan delivery.</p><h2>Our Mission</h2><p>In an era of information overload, we believe laughter is the best antidote. Our goal is to make you smile, chuckle, or at least snort derisively at your screen while staying vaguely informed about what\u2019s happening in the world.</p><h2>Disclaimer</h2><p>All content on Faux Street is purely satirical and fictional. Any resemblance to actual persons, living or dead, or actual events is purely for comedic effect. Nothing on this site should be construed as factual news reporting.</p>',
+        },
+        privacy: {
+          title: 'Privacy Policy',
+          subtitle: 'Last updated: 2026',
+          body: '<p>Faux Street does not collect, store, or share any personal information about its visitors. We believe in your right to browse anonymously.</p><p>This site may display advertisements via Google AdSense. AdSense may use cookies to serve personalized ads based on your browsing history. You can opt out of personalized advertising by visiting <a href="https://adssettings.google.com" target="_blank" class="text-navy3 hover:underline">Google Ad Settings</a>.</p><h2>Data We Collect</h2><p>We collect no personal data directly. If you contact us via the contact form, the information you provide (name, email, message) is stored securely and used solely to respond to your inquiry. It is never shared with third parties.</p><h2>Cookies</h2><p>We do not set any first-party cookies. Third-party ad providers may set cookies as described above.</p><h2>Contact</h2><p>If you have questions about this policy, please <a href="/" class="text-navy3 hover:underline">contact us</a>.</p>',
+        },
+        terms: {
+          title: 'Terms of Service',
+          subtitle: 'Read carefully (but not that carefully).',
+          body: '<p>By using Faux Street, you agree to the following terms:</p><ul><li>All content is satirical and intended for entertainment purposes only. Do not mistake it for real news.</li><li>You may share our content freely. If you do, please give credit \u2014 or at least don\u2019t claim you wrote it.</li><li>We reserve the right to make you laugh, groan, or roll your eyes.</li><li>We are not responsible if you cite us in a school paper and your teacher doesn\u2019t get the joke.</li><li>These terms may change at any time. By continuing to use the site, you accept any changes.</li></ul><p>If you do not agree with these terms, please close this browser tab immediately (and maybe take a walk \u2014 you seem tense).</p>',
+        },
+      };
+
+      const p = content[page];
+      if (!p) {
+        return h('div', { className: 'text-center py-20' },
+          h('h2', { className: 'font-serif text-lg' }, 'Page not found')
+        );
+      }
+
+      return h('div', { className: 'max-w-[680px] mx-auto py-8' },
+        h('h1', { className: 'font-serif text-2xl font-bold tracking-tight mb-1' }, p.title),
+        h('p', { className: 'text-xs text-gray4 font-sans mb-5 pb-3 border-b border-gray3' }, p.subtitle),
+        h('div', {
+          className: 'text-sm text-slate font-sans leading-relaxed [&_h2]:font-serif [&_h2]:text-base [&_h2]:font-bold [&_h2]:mt-6 [&_h2]:mb-2 [&_p]:mb-3 [&_ul]:pl-5 [&_ul]:mb-3 [&_li]:mb-1 [&_a]:text-navy3 [&_a]:hover:underline',
+          dangerouslySetInnerHTML: { __html: p.body }
+        })
+      );
+    }
+
+    // ─── Contact Page ───
+    function ContactPage() {
+      const [sent, setSent] = useState(false);
+      const [error, setError] = useState('');
+
+      const submit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const name = fd.get('name'), email = fd.get('email'), subject = fd.get('subject'), message = fd.get('message');
+        if (!name || !email || !message) { setError('Please fill required fields.'); return; }
+        try {
+          const res = await fetch(`${API}/api/contact`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, email, subject, message }),
+          });
+          const data = await res.json();
+          if (data.success) { setSent(true); setError(''); } else { setError('Failed to send.'); }
+        } catch { setError('Network error.'); }
+      };
+
+      if (sent) {
+        return h('div', { className: 'max-w-[680px] mx-auto py-8 text-center' },
+          h('h1', { className: 'font-serif text-2xl font-bold mb-2' }, 'Message sent!'),
+          h('p', { className: 'text-xs text-gray4 font-sans' }, 'We\u2019ll get back to you. Probably.')
+        );
+      }
+
+      return h('div', { className: 'max-w-[680px] mx-auto py-8' },
+        h('h1', { className: 'font-serif text-2xl font-bold tracking-tight mb-1' }, 'Contact Us'),
+        h('p', { className: 'text-xs text-gray4 font-sans mb-5 pb-3 border-b border-gray3' }, 'Got a tip? A complaint? A story idea so absurd it just might be true? Drop us a line.'),
+        error && h('p', { className: 'text-xs text-red-600 font-sans mb-3' }, error),
+        h('form', { onSubmit: submit, className: 'border border-gray3 p-5' },
+          ['name', 'email', 'subject', 'message'].map(field => {
+            const isTextarea = field === 'message';
+            return h('div', { key: field, className: 'mb-3' },
+              h('label', { className: 'block text-[10.5px] font-semibold uppercase tracking-wider text-gray4 font-sans mb-1' }, field.charAt(0).toUpperCase() + field.slice(1)),
+              isTextarea
+                ? h('textarea', { name: field, className: 'w-full px-2.5 py-1.5 border border-gray3 text-xs font-sans outline-none focus:border-navy3 resize-y min-h-[100px]' })
+                : h('input', { type: field === 'email' ? 'email' : 'text', name: field, className: 'w-full px-2.5 py-1.5 border border-gray3 text-xs font-sans outline-none focus:border-navy3' })
+            );
+          }),
+          h('button', {
+            type: 'submit',
+            className: 'px-4 py-2 bg-navy text-white text-xs font-sans font-semibold uppercase tracking-wider hover:bg-navy2'
+          }, 'Send Message')
+        )
+      );
+    }
+
+    // ─── Footer ───
+    function Footer({ onNavigate }) {
+      const sections = [
+        { title: 'Sections', links: [{ label: 'World', path: '/category/world' }, { label: 'Politics', path: '/category/politics' }, { label: 'Business', path: '/category/business' }, { label: 'Tech', path: '/category/tech' }] },
+        { title: 'More', links: [{ label: 'Science', path: '/category/science' }, { label: 'Health', path: '/category/health' }, { label: 'Entertainment', path: '/category/entertainment' }, { label: 'Sports', path: '/category/sports' }] },
+        { title: 'Company', links: [{ label: 'About', path: '/about' }, { label: 'Contact', path: '/contact' }, { label: 'Privacy', path: '/privacy' }, { label: 'Terms', path: '/terms' }] },
+      ];
+
+      return h('footer', { className: 'bg-navy text-[#b8c5d4] mt-10' },
+        h('div', { className: 'max-w-content mx-auto px-6 py-8 pb-5' },
+          h('div', { className: 'grid grid-cols-[2fr_1fr_1fr_1fr] gap-8 mb-6 max-md:grid-cols-2 max-sm:grid-cols-1' },
+            h('div', null,
+              h('div', { className: 'font-serif text-lg font-bold text-white mb-2' }, 'Faux Street'),
+              h('p', { className: 'text-[11px] text-[#8899b0] leading-relaxed font-sans' }, 'The news, but funnier. Original satirical coverage of global events, politics, business, technology, and more. All content is purely comedic and fictional.')
+            ),
+            sections.map(col =>
+              h('div', { key: col.title },
+                h('h4', { className: 'text-[10px] font-semibold uppercase tracking-wider text-white mb-3 font-sans' }, col.title),
+                col.links.map(link =>
+                  h('a', {
+                    key: link.path,
+                    href: link.path,
+                    onClick: (e) => { e.preventDefault(); onNavigate(link.path); },
+                    className: 'block text-[11px] text-[#8899b0] py-0.5 font-sans hover:text-white',
+                  }, link.label)
+                )
+              )
+            )
+          ),
+          h('div', { className: 'flex max-sm:flex-col max-sm:text-center justify-between items-center pt-3 border-t border-white/10 text-[10.5px] text-[#667a96] font-sans' },
+            h('span', null, '\u00A9 2026 Faux Street. All rights reserved.'),
+            h('div', { className: 'flex gap-3' },
+              h('a', { href: '/privacy', onClick: (e) => { e.preventDefault(); onNavigate('/privacy'); }, className: 'text-[#8899b0] hover:text-white' }, 'Privacy'),
+              h('a', { href: '/terms', onClick: (e) => { e.preventDefault(); onNavigate('/terms'); }, className: 'text-[#8899b0] hover:text-white' }, 'Terms'),
+              h('a', { href: '/contact', onClick: (e) => { e.preventDefault(); onNavigate('/contact'); }, className: 'text-[#8899b0] hover:text-white' }, 'Contact'),
+            )
+          )
+        )
+      );
+    }
+
+    // ══════════════════════════════════════════════
+    //  APP (Root Component)
+    // ══════════════════════════════════════════════
+
+    function App() {
+      const [articles, setArticles] = useState([]);
+      const [markets, setMarkets] = useState([]);
+      const [toast, setToast] = useState(null);
+      const [routeKey, setRouteKey] = useState(0); // force re-render on nav
+
+      const navigate = useCallback((path) => {
+        window.history.pushState(null, '', path);
+        setRouteKey(prev => prev + 1);
+      }, []);
+
+      // Fetch articles & markets on mount
+      useEffect(() => {
+        fetchArticles(1).then(data => { if (data.success) setArticles(data.articles); }).catch(() => {});
+        fetchMarkets().then(setMarkets);
+        const interval = setInterval(() => fetchMarkets().then(setMarkets), 60000);
+        window.addEventListener('popstate', () => setRouteKey(prev => prev + 1));
+        return () => { clearInterval(interval); window.removeEventListener('popstate', () => {}); };
+      }, []);
+
+      // Router
+      const path = window.location.pathname;
+      let pageComponent;
+
+      if (path === '/' || path === '') {
+        pageComponent = h(HomePage, { articles, onNavigate: navigate });
+      } else if (path.startsWith('/article/')) {
+        const id = path.split('/article/')[1];
+        pageComponent = h(ArticlePage, { id, allArticles: articles, onNavigate: navigate });
+      } else if (path.startsWith('/category/')) {
+        const cat = path.split('/category/')[1];
+        pageComponent = h(CategoryPage, { cat, onNavigate: navigate });
+      } else if (path === '/about') {
+        pageComponent = h(StaticPage, { page: 'about' });
+      } else if (path === '/privacy') {
+        pageComponent = h(StaticPage, { page: 'privacy' });
+      } else if (path === '/terms') {
+        pageComponent = h(StaticPage, { page: 'terms' });
+      } else if (path === '/contact') {
+        pageComponent = h(ContactPage, null);
+      } else {
+        pageComponent = h(HomePage, { articles, onNavigate: navigate });
+      }
+
+      return h(Fragment, null,
+        h(MarketTicker, { markets }),
+        h(Header, { onNavigate: navigate }),
+        h('main', { className: 'max-w-content mx-auto px-6 pb-8' },
+          pageComponent
+        ),
+        h(Footer, { onNavigate: navigate }),
+        toast && h(Toast, { message: toast.message, type: toast.type, onClose: () => setToast(null) })
+      );
+    }
+
+    // ─── Mount ───
+    ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+
+    // Utility: escHtml
+    function escHtml(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "faux-street",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "vars": {
+    "SITE_NAME": "Faux Street",
+    "SITE_TAGLINE": "The news, but funnier — satirical coverage of global events"
+  },
+
+  "ai": {
+    "binding": "AI"
+  },
+
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  "kv_namespaces": [
+    {
+      "binding": "ARTICLES_KV",
+      "id": "articles",
+      "preview_id": "articles-preview"
+    },
+    {
+      "binding": "QUEUE_KV",
+      "id": "queue",
+      "preview_id": "queue-preview"
+    }
+  ],
+
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
+}
